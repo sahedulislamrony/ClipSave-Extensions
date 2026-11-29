@@ -1,10 +1,10 @@
 # Privacy policy
 
-*ClipSave for browsers (the browser extension and the ClipSave Helper). Last updated 2026-11-07.*
+*ClipSave for browsers (the browser extension and the ClipSave Helper). Last updated 2026-11-29.*
 
-**The extension and the helper collect no data.** They have no servers, no account, no analytics, no crash reporting
-and no ads, and send nothing about you or what you save to the ClipSave project. The one thing counted is a run of
-the install command, by the ClipSave website (below).
+**The extension and the helper collect almost nothing.** They have no account, no analytics, no crash reporting and
+no ads, and never send what you save or which sites you visit to the ClipSave project. Two things are counted by the
+ClipSave website (below): a run of the install command, and an update check, to know how many installs are in use.
 
 ## What stays on your computer
 
@@ -33,11 +33,15 @@ the install command, by the ClipSave website (below).
   the run: the file name, and the browser or tool, approximate location and a one-way hash of the IP address that
   asked for it, as its [privacy policy](https://ext.clipsave.link/privacy) describes. Do Not Track and Global
   Privacy Control turn the count off, and the [install guide](docs/install.md#install-the-helper) gives the GitHub
-  address of the same script, which isn't counted. The extension and the helper never contact the site themselves.
-* **GitHub**, when you run the installer or click **Update** in Settings (to download a release and yt-dlp),
-  when you click **Check now** in Settings, and once a day if you turn on **Check automatically** (off until you
-  do). A check asks GitHub's public API for the newest ClipSave and yt-dlp version numbers; nothing about you
-  or your downloads is sent. The Help links in Settings open GitHub pages only when you click them.
+  address of the same script, which isn't counted.
+* **ext.clipsave.link** again, for an update check: when you click **Check now** in Settings, and once a day if you
+  turn on **Check automatically** (off until you do). The site answers with the newest ClipSave and yt-dlp version
+  numbers, which it reads from GitHub. The check sends a random install ID made by the extension (not tied to you,
+  your browser profile or any account), the extension, helper and yt-dlp versions, the browser and operating system
+  names and your browser's language. The site stores that with the time, approximate location and a one-way hash of
+  the IP address, to count daily, weekly and monthly active installs. Removing the extension removes its install ID.
+* **GitHub**, when you run the installer or click **Update** in Settings, to download a release and yt-dlp. The
+  Help links in Settings open GitHub pages only when you click them.
 * **Firefox Add-ons**, if you installed ClipSave from there: Firefox checks it for updates, as it does for
   every add-on.
 

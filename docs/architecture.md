@@ -46,7 +46,7 @@ One TypeScript codebase built with [WXT](https://wxt.dev) into two outputs:
   for `hello` and for the page at the same time, rather than one after the other.
 - **Settings** (`src/entrypoints/options/`) opens as a full tab. It shows versions and system details, runs
   one-click updates, and sets the video and audio folders through the helper.
-- **Update checks** (`src/lib/updates.ts`) ask GitHub's releases API for the newest ClipSave and yt-dlp, from
+- **Update checks** (`src/lib/updates.ts`) ask `ext.clipsave.link/api/version` (which reads GitHub hourly) for the newest ClipSave and yt-dlp, from
   the background, so the popup, Settings and a notification share one answer (`storage.local`). They run when
   asked, or once a day when **Check automatically** is on, which it isn't until the person turns it on.
   The popup and Settings share their tokens (`src/styles/theme.css`), icons (`src/lib/dom.ts`) and theme choice

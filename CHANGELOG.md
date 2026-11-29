@@ -6,6 +6,21 @@ All notable changes to ClipSave for browsers are documented here. The format fol
 
 ## [Unreleased]
 
+## [1.3.3] - 2026-11-29
+
+### Changed
+- **Update checks ask ext.clipsave.link instead of GitHub.** GitHub answers only 60 checks an hour for each
+  network, shared by every app on it, so checks often failed with "GitHub is limiting checks". The site reads
+  the newest ClipSave and yt-dlp from GitHub for everyone and answers both in one request; updates themselves
+  still download from GitHub.
+- An update check now sends a random install ID made by the extension, the extension, helper and yt-dlp
+  versions, the browser and system names and the browser's language, so the site can count active installs.
+  Removing the extension removes the ID. Settings and the [privacy policy](PRIVACY.md) say so.
+
+### Fixed
+- **Settings no longer says "Up to date" when the update check failed.** If the very first check failed, both
+  parts showed "Up to date" even when a newer version was out. They now say "Couldn't check".
+
 ## [1.3.2] - 2026-11-08
 
 ### Added

@@ -17,8 +17,8 @@ import type {
 } from '@/lib/types';
 import { numberPrefix } from '@/lib/format';
 import { isWebUrl } from '@/lib/url';
-import { readHelperSeen, readPreferences, readUpdateState, saveHelperSeen, saveUpdateState } from '@/lib/prefs';
-import { available, checkNow, compareVersions, isDue, type UpdateState } from '@/lib/updates';
+import { readHelperSeen, readInstallId, readPreferences, readUpdateState, saveHelperSeen, saveUpdateState } from '@/lib/prefs';
+import { available, browserName, checkNow, compareVersions, isDue, systemName, type CheckReport, type UpdateState } from '@/lib/updates';
 
 const UPDATE_NOTIFICATION = 'clipsave-update';
 
@@ -205,8 +205,30 @@ export default defineBackground({
       }
     }
 
+    /** What a check tells ClipSave's site, which counts active installs from it (see lib/updates.ts). */
+    async function checkReport(manual: boolean): Promise<CheckReport> {
+      const [installId, seen, platform] = await Promise.all([
+        readInstallId(),
+        readHelperSeen(),
+        browser.runtime.getPlatformInfo().catch(() => null),
+      ]);
+      const firefox = !!import.meta.env.FIREFOX;
+      return {
+        installId,
+        client: 'extension',
+        manual,
+        appVersion: browser.runtime.getManifest().version,
+        variant: firefox ? 'firefox' : 'chrome',
+        helperVersion: seen?.version,
+        ytDlpVersion: seen?.ytDlp ?? undefined,
+        os: systemName(platform?.os),
+        browser: browserName(navigator.userAgent, firefox, 'brave' in navigator),
+        locale: navigator.language,
+      };
+    }
+
     /**
-     * Asks GitHub for the newest ClipSave and yt-dlp. Without `force`, only when the person turned automatic
+     * Asks ClipSave's site for the newest ClipSave and yt-dlp. Without `force`, only when the person turned automatic
      * checks on and the last one is a day old. A failed check keeps what the last good one found.
      */
     async function checkUpdates(force: boolean): Promise<UpdateState> {
@@ -215,7 +237,7 @@ export default defineBackground({
         const { autoCheck } = await readPreferences();
         if (!autoCheck || !isDue(before, Date.now())) return before;
       }
-      const found = await checkNow();
+      const found = await checkNow(await checkReport(force));
       const state: UpdateState = { ...found, release: found.release ?? before.release, ytDlp: found.ytDlp ?? before.ytDlp };
       await saveUpdateState(state);
       if (!force) await notifyOnce(state);

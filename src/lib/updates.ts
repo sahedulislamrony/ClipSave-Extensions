@@ -1,8 +1,12 @@
-/** Finding out whether a newer ClipSave is out. Asked only when the person clicks Check for updates. */
+/**
+ * Finding out whether a newer ClipSave is out. Asked when the person clicks Check now, or once a day when they
+ * turned automatic checks on. The answer comes from ClipSave's own site, which reads GitHub at most hourly for
+ * everyone, so a check never runs into GitHub's per-network limit.
+ */
 
 export const REPO = 'sahedulislamrony/ClipSave-Extensions';
 export const REPO_URL = `https://github.com/${REPO}`;
-const LATEST_API = `https://api.github.com/repos/${REPO}/releases/latest`;
+export const VERSION_API = 'https://ext.clipsave.link/api/version';
 
 export interface ReleaseAsset {
   name: string;
@@ -48,52 +52,10 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-export async function latestRelease(fetcher: typeof fetch = fetch): Promise<Release> {
-  let response: Response;
-  try {
-    response = await fetcher(LATEST_API, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
-  } catch {
-    throw new Error("Couldn't reach GitHub. Check your internet connection and try again.");
-  }
-  if (response.status === 403 || response.status === 429) {
-    throw new Error('GitHub is limiting checks right now. Try again in an hour.');
-  }
-  if (!response.ok) throw new Error(`GitHub answered ${response.status}. Try again later.`);
-  const body = (await response.json()) as {
-    tag_name?: string;
-    html_url?: string;
-    published_at?: string | null;
-    assets?: { name?: string; browser_download_url?: string }[];
-  };
-  const version = (body.tag_name ?? '').replace(/^v/, '');
-  if (!PATTERN.test(version)) throw new Error("GitHub's answer had no version in it.");
-  // Settings links to these, so only links into this repository's own releases are kept.
-  const ours = (url: string | undefined, prefix: string): url is string => !!url && url.startsWith(prefix);
-  return {
-    version,
-    url: ours(body.html_url, `${REPO_URL}/releases/`) ? body.html_url : `${REPO_URL}/releases/latest`,
-    publishedAt: body.published_at ?? null,
-    assets: (body.assets ?? [])
-      .filter((asset) => asset.name && ours(asset.browser_download_url, `${REPO_URL}/releases/download/`))
-      .map((asset) => ({ name: asset.name!, url: asset.browser_download_url! })),
-  };
-}
-
 /** The file to install this build from: the unpacked zip for Chromium, the signed add-on (else the zip) for Firefox. */
 export function extensionAsset(release: Release, firefox: boolean): ReleaseAsset | null {
   const named = (suffix: string) => release.assets.find((asset) => asset.name.endsWith(suffix)) ?? null;
   return firefox ? (named('-firefox.xpi') ?? named('-firefox.zip')) : named('-chrome-unpacked.zip');
-}
-
-const YTDLP_API = 'https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest';
-
-/** yt-dlp's newest version, like 2026.11.02. */
-export async function latestYtDlp(fetcher: typeof fetch = fetch): Promise<string> {
-  const response = await fetcher(YTDLP_API, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
-  if (!response.ok) throw new Error(`GitHub answered ${response.status} for yt-dlp.`);
-  const tag = String(((await response.json()) as { tag_name?: string }).tag_name ?? '');
-  if (!/^\d{4}\.\d{2}\.\d{2}(\.\d+)?$/.test(tag)) throw new Error("GitHub's answer had no yt-dlp version in it.");
-  return tag;
 }
 
 /** yt-dlp versions are dates, sometimes with a fourth number for a same-day fix. */
@@ -149,13 +111,91 @@ export function available(state: UpdateState, installed: Installed): Available {
   return { extension, helper, ytDlp, version: extension || helper ? newest : null };
 }
 
-/** Runs both checks. One failing doesn't hide what the other found. */
-export async function checkNow(fetcher: typeof fetch = fetch, now = Date.now()): Promise<UpdateState> {
-  const [release, ytDlp] = await Promise.allSettled([latestRelease(fetcher), latestYtDlp(fetcher)]);
+/**
+ * What a check tells the site, so it can count active installs: a random ID made on this install (not tied to the
+ * person or the browser profile), the versions in use and the kind of browser and system. Nothing else.
+ */
+export interface CheckReport {
+  installId: string;
+  client: 'extension';
+  manual: boolean;
+  appVersion: string;
+  variant: 'chrome' | 'firefox';
+  helperVersion?: string;
+  ytDlpVersion?: string;
+  os?: string;
+  browser?: string;
+  locale?: string;
+}
+
+/** Plain names for `runtime.getPlatformInfo().os`. */
+export function systemName(os: string | undefined): string | undefined {
+  const names: Record<string, string> = { mac: 'macOS', win: 'Windows', linux: 'Linux', cros: 'ChromeOS', android: 'Android', openbsd: 'OpenBSD' };
+  return os ? (names[os] ?? os) : undefined;
+}
+
+/** Which Chromium browser this is. Brave reports itself as Chrome in its user agent, so it's told apart by `navigator.brave`. */
+export function browserName(userAgent: string, firefox: boolean, brave: boolean): string {
+  if (firefox) return 'Firefox';
+  if (brave) return 'Brave';
+  if (/Edg\//.test(userAgent)) return 'Edge';
+  if (/OPR\//.test(userAgent)) return 'Opera';
+  if (/Vivaldi/.test(userAgent)) return 'Vivaldi';
+  return 'Chrome';
+}
+
+const YTDLP_PATTERN = /^\d{4}\.\d{2}\.\d{2}(\.\d+)?$/;
+
+interface Answer {
+  version?: unknown;
+  url?: unknown;
+  publishedAt?: unknown;
+  assets?: { name?: unknown; url?: unknown }[];
+  ytDlp?: unknown;
+  error?: unknown;
+}
+
+/** The release in the site's answer. Settings links to these, so only links into this repository's own releases are kept. */
+export function readRelease(body: Answer): Release {
+  const version = typeof body.version === 'string' ? body.version.replace(/^v/, '') : '';
+  if (!PATTERN.test(version)) throw new Error("The update server's answer had no version in it.");
+  const ours = (url: unknown, prefix: string): url is string => typeof url === 'string' && url.startsWith(prefix);
   return {
-    checkedAt: now,
-    release: release.status === 'fulfilled' ? release.value : null,
-    ytDlp: ytDlp.status === 'fulfilled' ? ytDlp.value : null,
-    error: release.status === 'rejected' ? (release.reason as Error).message : null,
+    version,
+    url: ours(body.url, `${REPO_URL}/releases/`) ? body.url : `${REPO_URL}/releases/latest`,
+    publishedAt: typeof body.publishedAt === 'string' ? body.publishedAt : null,
+    assets: (Array.isArray(body.assets) ? body.assets : [])
+      .filter((asset) => typeof asset?.name === 'string' && ours(asset.url, `${REPO_URL}/releases/download/`))
+      .map((asset) => ({ name: asset.name as string, url: asset.url as string })),
   };
+}
+
+/**
+ * Asks the site for the newest ClipSave and yt-dlp in one request. One missing from the answer doesn't hide the
+ * other. The report goes as text/plain, which needs no CORS preflight.
+ */
+export async function checkNow(report: CheckReport, fetcher: typeof fetch = fetch, now = Date.now()): Promise<UpdateState> {
+  const failed = (error: string, ytDlp: string | null = null): UpdateState => ({ checkedAt: now, release: null, ytDlp, error });
+  let response: Response;
+  try {
+    response = await fetcher(VERSION_API, { method: 'POST', body: JSON.stringify(report), cache: 'no-store' });
+  } catch {
+    return failed("Couldn't reach ClipSave's update server. Check your internet connection and try again.");
+  }
+  let body: Answer = {};
+  try {
+    body = (await response.json()) as Answer;
+  } catch {
+    // Handled below as an answer without a version.
+  }
+  const ytDlp = typeof body.ytDlp === 'string' && YTDLP_PATTERN.test(body.ytDlp) ? body.ytDlp : null;
+  if (!response.ok) {
+    const said = typeof body.error === 'string' ? body.error.slice(0, 200) : null;
+    return failed(said ?? `ClipSave's update server answered ${response.status}. Try again later.`, ytDlp);
+  }
+  try {
+    return { checkedAt: now, release: readRelease(body), ytDlp, error: null };
+  } catch (err) {
+    return failed((err as Error).message, ytDlp);
+  }
 }

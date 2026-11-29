@@ -3,7 +3,7 @@ import { NO_UPDATE_STATE, type UpdateState } from './updates';
 
 /** Choices made in Settings that the background needs too. Kept in extension storage. */
 export interface Preferences {
-  /** Check GitHub for a newer ClipSave and yt-dlp once a day. Off until the person turns it on. */
+  /** Ask clipsave.link for a newer ClipSave and yt-dlp once a day. Off until the person turns it on. */
   autoCheck: boolean;
 }
 
@@ -46,4 +46,18 @@ export async function readHelperSeen(): Promise<HelperSeen | null> {
 
 export async function saveHelperSeen(seen: HelperSeen) {
   await browser.storage.local.set({ [HELPER_SEEN]: seen });
+}
+
+const INSTALL_ID = 'installId';
+
+/**
+ * A random ID made the first time this install checks for updates, so the site can count active installs without
+ * knowing who anyone is. Removing the extension removes it.
+ */
+export async function readInstallId(): Promise<string> {
+  const stored = (await browser.storage.local.get(INSTALL_ID))[INSTALL_ID];
+  if (typeof stored === 'string' && /^[\w-]{8,64}$/.test(stored)) return stored;
+  const id = crypto.randomUUID();
+  await browser.storage.local.set({ [INSTALL_ID]: id });
+  return id;
 }
