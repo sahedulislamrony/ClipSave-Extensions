@@ -415,7 +415,10 @@ verified() {
 }
 
 # Files written by a program a browser started are marked as downloaded from the internet on macOS, and
-# macOS then refuses to run them. One-click updates are started that way, so the mark is taken off.
+# macOS then warns about each one, or refuses to run it. One-click updates are started that way, so the mark
+# is taken off, and only from files whose download matched its published checksum. It's taken off in the
+# work folder, before they're moved into place: the browser can start the new helper (and the helper its
+# tools) the moment they're there, and a marked file would show a warning every time.
 unquarantine() {
   if [ "$(uname -s)" = Darwin ]; then
     xattr -dr com.apple.quarantine "$1" 2>/dev/null || true
@@ -529,6 +532,7 @@ update_ytdlp() {
       mkdir "$work/yt-dlp_macos"
       run "Unpacking yt-dlp" "" unzip -q -o "$work/$ytdlp" -d "$work/yt-dlp_macos" || { why="Couldn't unpack yt-dlp."; return 1; }
       chmod +x "$work/yt-dlp_macos/yt-dlp_macos"
+      unquarantine "$work/yt-dlp_macos"
       swap "$work/yt-dlp_macos" "$vendor/yt-dlp_macos"
       ;;
     *)
@@ -598,6 +602,7 @@ verified "$work/$asset" "$work/SHA256SUMS.txt" "$asset" ||
 ok "Downloaded the helper" "$size, checksum verified"
 
 run "Unpacking" "" tar -xzf "$work/$asset" -C "$work" || fail "Couldn't unpack the helper."
+unquarantine "$work/helper"
 mkdir -p "$dest"
 swap "$work/helper" "$dest/helper"
 ok "Installed it" "$(pretty "$dest/helper")"
@@ -618,6 +623,7 @@ if [ "$wants_extension" = true ] && [ -n "$(listed "$work/SHA256SUMS.txt" "$exte
     tar -xzf "$work/$extension" -C "$work"; then
     # Tells the extension it was loaded from this folder, so Settings can offer one-click updates.
     printf '{ "managedBy": "clipsave-installer" }\n' >"$work/extension/managed.json"
+    unquarantine "$work/extension"
     swap "$work/extension" "$dest/extension"
     ok "Downloaded the extension for Chrome, Edge and Brave"
   else
@@ -625,6 +631,7 @@ if [ "$wants_extension" = true ] && [ -n "$(listed "$work/SHA256SUMS.txt" "$exte
   fi
 fi
 
+# Anything left from an older install, in case.
 unquarantine "$dest"
 # macOS checks a new app the first time it runs, which can take a few seconds.
 if [ -n "$browsers" ]; then
