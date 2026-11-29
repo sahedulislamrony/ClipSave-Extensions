@@ -1,5 +1,5 @@
 //! ClipSave Helper. The browser starts it and talks to it over stdin and stdout; run by hand it
-//! takes `--install [--browsers <list>]`, `--uninstall`, `--version` and `--help`.
+//! takes `--install [--browsers <list>]`, `--update [--ytdlp-only]`, `--uninstall`, `--version` and `--help`.
 
 mod download;
 mod engine;
@@ -28,6 +28,8 @@ fn main() -> ExitCode {
         Some("--install") => {
             browsers_option(&args[1..]).and_then(|only| install::install(only.as_deref()))
         }
+        Some("--update") => update_option(&args[1..])
+            .and_then(|kind| update::run_here(kind).map_err(io::Error::other)),
         Some("--uninstall") => install::uninstall(),
         Some("--help" | "-h" | "help") => {
             print!("{}", help());
@@ -83,22 +85,35 @@ fn browsers_option(args: &[String]) -> io::Result<Option<Vec<&'static str>>> {
     Ok(chosen)
 }
 
+/// `--update` alone updates everything; `--update --ytdlp-only` only yt-dlp.
+fn update_option(args: &[String]) -> io::Result<update::UpdateKind> {
+    match args {
+        [] => Ok(update::UpdateKind::All),
+        [only] if only == "--ytdlp-only" => Ok(update::UpdateKind::Ytdlp),
+        [other, ..] => Err(io::Error::other(format!(
+            "Unknown option {other}. See --help."
+        ))),
+    }
+}
+
 fn help() -> String {
     format!(
         "clipsave-helper {version}
 Lets the ClipSave browser extension save videos with yt-dlp. Your browser starts it by itself;
-you only run it by hand to connect it to browsers or to see what it uses.
+you only run it by hand to connect it to browsers, update it or see what it uses.
 
 Usage:
   clipsave-helper --install                    connect to every browser that's set up
   clipsave-helper --install --browsers <list>  connect to just these, e.g. chrome,firefox
   clipsave-helper --install --all              connect to every supported browser
+  clipsave-helper --update                     update ClipSave (helper, its tools and the extension)
+  clipsave-helper --update --ytdlp-only        update only yt-dlp
   clipsave-helper --uninstall                  disconnect from every browser
   clipsave-helper --version                    show its version and the tools it uses
   clipsave-helper --help                       show this
 
 Browsers here: {browsers}
-To update or remove ClipSave, run its install command again. The guide:
+To remove ClipSave, run its install command with --uninstall. The guide:
   https://github.com/sahedulislamrony/ClipSave-Extensions/blob/main/docs/install.md
 ",
         version = env!("CARGO_PKG_VERSION"),
@@ -145,7 +160,7 @@ fn handle(request: Request, engine: &Arc<Engine>, jobs: &Jobs, out: &Outbox) {
                         "os": std::env::consts::OS,
                         "arch": std::env::consts::ARCH,
                         // What this helper can do, so a newer extension can tell an older helper apart.
-                        "features": ["playlists", "folders", "pickFolder", "update", "pages"],
+                        "features": ["playlists", "folders", "pickFolder", "update", "updateCommand", "pages"],
                         "lastUpdate": update::last_result(),
                         "updateLog": update::log_file(),
                         "extensionDir": update::extension_dir(),

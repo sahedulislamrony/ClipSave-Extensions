@@ -80,7 +80,8 @@ Click the gear in the popup to open Settings in its own tab.
 
 - **Updates.** See the extension's and the helper's versions, **Check now**, or turn on **Check automatically**
   (once a day, off until you turn it on). **Update ClipSave** installs the newest release in one click, and
-  **Update yt-dlp** brings yt-dlp's newest release between ClipSave releases.
+  **Update yt-dlp** brings yt-dlp's newest release between ClipSave releases. From a terminal,
+  `clipsave-helper --update` (add `--ytdlp-only` for just yt-dlp) does the same.
 - **Save folders.** Pick separate folders for videos and audio, or **Use default** to go back.
 - **Appearance.** System, Light or Dark, for the popup and Settings.
 - **About.** Versions, browser, system and where the helper's tools are, with **Copy details** for bug reports.

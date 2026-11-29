@@ -1,7 +1,10 @@
-//! One-click updates. The helper runs the same installer people paste into a terminal, which downloads
-//! the newest release, checks it against the published checksums and replaces the helper, its tools and
-//! the extension folder for Chrome, Edge and Brave. The installer runs apart from the helper, so it can
-//! replace the helper's files, and the browser starts the new helper on its next message.
+//! Updates. The helper runs the same installer people paste into a terminal, which downloads the newest
+//! release, checks it against the published checksums and replaces the helper, its tools and the extension
+//! folder for Chrome, Edge and Brave.
+//!
+//! Two ways in: one-click updates from Settings ([`start`]), where the installer runs apart from the helper
+//! so it can replace the helper's files and the browser starts the new helper on its next message; and
+//! `clipsave-helper --update` in a terminal ([`run_here`]), which shows the installer's own progress.
 
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -89,18 +92,59 @@ pub fn start(kind: UpdateKind, on_finished: impl FnOnce() + Send + 'static) -> R
     Ok(())
 }
 
+/// `clipsave-helper --update`: runs the installer in this terminal, showing its progress, and returns
+/// when it ends. It keeps the browsers chosen before instead of asking again.
 #[cfg(unix)]
-fn installer(kind: UpdateKind, result: &std::path::Path, _log: &std::path::Path) -> Command {
-    let mut args: Vec<String> = vec![
-        "--from-helper".into(),
-        "--result".into(),
-        result.display().to_string(),
-    ];
-    if kind == UpdateKind::Ytdlp {
-        args.push("--ytdlp-only".into());
+pub fn run_here(kind: UpdateKind) -> Result<(), String> {
+    let mut command = unix_installer();
+    command.arg(match kind {
+        UpdateKind::All => "--update",
+        UpdateKind::Ytdlp => "--ytdlp-only",
+    });
+    let status = command
+        .status()
+        .map_err(|e| format!("Could not start the update: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(
+            "The update didn't finish; the installer says why above. Run it again, or use the \
+             install command from the guide."
+                .into(),
+        )
     }
-    // Tests and development run a local installer instead of the published one.
-    let mut command = match std::env::var_os("CLIPSAVE_INSTALLER") {
+}
+
+/// `clipsave-helper --update` on Windows. A running program can't replace its own files there, and the
+/// installer stops every helper first, so it runs in a window of its own and this one ends at once.
+#[cfg(windows)]
+pub fn run_here(kind: UpdateKind) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
+    let mut script = windows_installer_script(match kind {
+        UpdateKind::All => " -Update",
+        UpdateKind::Ytdlp => " -YtDlpOnly",
+    });
+    script.push_str("; Write-Host ''; Read-Host 'Press Enter to close this window' | Out-Null");
+    Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-EncodedCommand",
+        ])
+        .arg(encode_powershell(&script))
+        .creation_flags(CREATE_NEW_CONSOLE)
+        .spawn()
+        .map_err(|e| format!("Could not start the update: {e}"))?;
+    println!("The update is running in a new window.");
+    Ok(())
+}
+
+/// The published installer (or, for tests and development, `CLIPSAVE_INSTALLER`), ready for its options.
+#[cfg(unix)]
+fn unix_installer() -> Command {
+    match std::env::var_os("CLIPSAVE_INSTALLER") {
         Some(script) => {
             let mut sh = Command::new("/bin/sh");
             sh.arg(script);
@@ -120,8 +164,16 @@ curl -fsSL --proto-redir =https -o "$f" "$0" && sh "$f" "$@""#,
             .arg(format!("{}/install.sh", release_base()));
             sh
         }
-    };
-    command.args(args);
+    }
+}
+
+#[cfg(unix)]
+fn installer(kind: UpdateKind, result: &std::path::Path, _log: &std::path::Path) -> Command {
+    let mut command = unix_installer();
+    command.args(["--from-helper", "--result"]).arg(result);
+    if kind == UpdateKind::Ytdlp {
+        command.arg("--ytdlp-only");
+    }
     // A session of its own: the browser stopping the helper doesn't stop the update.
     use std::os::unix::process::CommandExt;
     unsafe {
@@ -137,27 +189,22 @@ curl -fsSL --proto-redir =https -o "$f" "$0" && sh "$f" "$@""#,
 /// by Windows itself (WMI) instead, and outlives the helper it's about to replace.
 #[cfg(windows)]
 fn installer(kind: UpdateKind, result: &std::path::Path, log: &std::path::Path) -> Command {
-    let quote = |text: &str| format!("'{}'", text.replace('\'', "''"));
-    let mut script = String::new();
-    if let Ok(url) = std::env::var("CLIPSAVE_RELEASE_URL") {
-        script.push_str(&format!("$env:CLIPSAVE_RELEASE_URL = {}; ", quote(&url)));
-    }
-    script.push_str(&format!(
-        "& ([scriptblock]::Create((Invoke-RestMethod {}))) -FromHelper -Result {}{} *> {}",
-        quote(&format!("{}/install.ps1", release_base())),
-        quote(&result.display().to_string()),
-        if kind == UpdateKind::Ytdlp {
-            " -YtDlpOnly"
-        } else {
-            ""
-        },
-        quote(&log.display().to_string()),
-    ));
-    // Base64 of UTF-16, so nothing in the script needs quoting on the command line.
-    let encoded: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let script = format!(
+        "{} *> {}",
+        windows_installer_script(&format!(
+            " -FromHelper -Result {}{}",
+            ps_quote(&result.display().to_string()),
+            if kind == UpdateKind::Ytdlp {
+                " -YtDlpOnly"
+            } else {
+                ""
+            }
+        )),
+        ps_quote(&log.display().to_string()),
+    );
     let inner = format!(
         "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand {}",
-        base64(&encoded)
+        encode_powershell(&script)
     );
     let mut command = Command::new("powershell");
     command
@@ -169,6 +216,32 @@ fn installer(kind: UpdateKind, result: &std::path::Path, log: &std::path::Path) 
         .env("CLIPSAVE_UPDATE_COMMAND", inner);
     crate::platform::hide_window(&mut command);
     command
+}
+
+#[cfg(windows)]
+fn ps_quote(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "''"))
+}
+
+/// PowerShell that downloads the published installer and runs it with `options` (each starting with a space).
+#[cfg(windows)]
+fn windows_installer_script(options: &str) -> String {
+    let mut script = String::new();
+    if let Ok(url) = std::env::var("CLIPSAVE_RELEASE_URL") {
+        script.push_str(&format!("$env:CLIPSAVE_RELEASE_URL = {}; ", ps_quote(&url)));
+    }
+    script.push_str(&format!(
+        "& ([scriptblock]::Create((Invoke-RestMethod {}))){options}",
+        ps_quote(&format!("{}/install.ps1", release_base())),
+    ));
+    script
+}
+
+/// Base64 of UTF-16, the way -EncodedCommand reads it, so nothing in the script needs quoting.
+#[cfg(windows)]
+fn encode_powershell(script: &str) -> String {
+    let bytes: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    base64(&bytes)
 }
 
 /// Standard base64, for PowerShell's -EncodedCommand.

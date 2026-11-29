@@ -11,6 +11,9 @@
 #
 #   -Browsers <list>   connect these browsers without asking: chrome, chromium, edge, brave, firefox
 #   -All               connect every supported browser without asking
+#   -Update            update to the newest release, keeping the browsers chosen before (what
+#                      `clipsave-helper --update` runs)
+#   -YtDlpOnly         only replace yt-dlp with its newest release
 #   -NoModifyPath      don't add the clipsave-helper command to your PATH
 #   -Uninstall         remove ClipSave's helper, its command and its browser connections
 #
@@ -19,6 +22,7 @@
 param(
   [switch]$Uninstall,
   [switch]$FromHelper,
+  [switch]$Update,
   [switch]$YtDlpOnly,
   [string]$Result = '',
   [string[]]$Browsers = @(),
@@ -400,9 +404,11 @@ try {
     $chosen = @(Resolve-Browsers $Browsers)
     Ok 'Browsers' (Name-List $chosen)
   }
-  elseif ($FromHelper) {
-    # Installs from before the choice existed connect to every browser that's set up, as they did.
+  elseif ($FromHelper -or ($Update -and $saved.Count)) {
+    # One-click updates and `clipsave-helper --update` keep the earlier choice without asking. Installs from
+    # before the choice existed connect to every browser that's set up, as they did.
     $chosen = $saved
+    if (-not $FromHelper) { Ok 'Browsers' (Name-List $chosen) }
   }
   else {
     $preset = if ($saved.Count) { $saved } else { @($browserIds | Where-Object { Is-Found $_ }) }

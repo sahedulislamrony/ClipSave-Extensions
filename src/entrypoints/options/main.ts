@@ -5,7 +5,7 @@ import '@/styles/theme.css';
 import './style.css';
 import { browser } from 'wxt/browser';
 import { el, icon, type IconName } from '@/lib/dom';
-import { HELP_PAGE, installStep, SITE } from '@/lib/install';
+import { HELP_PAGE, installStep, SITE, UPDATE_COMMAND } from '@/lib/install';
 import { applyTheme, onThemeChanged, readTheme, saveTheme, THEME_LABELS, THEMES, type Theme } from '@/lib/theme';
 import type { Command, FolderKind, HelperInfo, Result } from '@/lib/types';
 import { onUpdateStateChanged, readPreferences, readUpdateState, savePreferences } from '@/lib/prefs';
@@ -237,6 +237,20 @@ function renderUpdates() {
         )
       : null;
 
+  // The same update from a terminal, for people who'd rather type it, or when the button can't run.
+  const terminal =
+    helper && hasFeature('updateCommand') && step
+      ? row(
+          'Update from a terminal',
+          el(
+            'div',
+            { className: 'stack' },
+            el('span', {}, `Or open ${step.app}, paste this and press Return. It does the same as the button and keeps your browsers. Add --ytdlp-only to update only yt-dlp.`),
+            commandBox(UPDATE_COMMAND),
+          ),
+        )
+      : null;
+
   const auto = el('input', { type: 'checkbox', checked: state.autoCheck, ariaLabel: 'Check for updates automatically' });
   auto.addEventListener('change', async () => {
     state.autoCheck = auto.checked;
@@ -266,6 +280,7 @@ function renderUpdates() {
       action,
       note ? el('div', { className: 'row' }, note) : null,
       move,
+      terminal,
       row(
         'Check automatically',
         'Once a day, ask clipsave.link for the newest ClipSave and yt-dlp, and say when there’s an update. A check sends a random install ID, the versions in use and your browser and system, to count active installs.',

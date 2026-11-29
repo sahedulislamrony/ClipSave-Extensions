@@ -16,6 +16,9 @@ export interface InstallStep {
   command: string;
 }
 
+/** Updates ClipSave from a terminal, keeping the browsers chosen before. Helpers with the `updateCommand` feature. */
+export const UPDATE_COMMAND = 'clipsave-helper --update';
+
 /** The one command that installs the helper, for an `os` from `runtime.getPlatformInfo()`. */
 export function installStep(os: string): InstallStep | null {
   switch (os) {

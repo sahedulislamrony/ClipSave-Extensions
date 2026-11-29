@@ -113,6 +113,8 @@ works right away in the PowerShell window you installed from). To leave your `PA
 clipsave-helper --version                          # its version, and the yt-dlp, ffmpeg and JavaScript runtime it uses
 clipsave-helper --install --browsers chrome,brave  # connect just these browsers
 clipsave-helper --install --all                    # connect every supported browser
+clipsave-helper --update                           # update ClipSave, keeping the browsers you chose
+clipsave-helper --update --ytdlp-only              # update only yt-dlp
 clipsave-helper --help
 ```
 
@@ -165,7 +167,12 @@ you turn it on.
   extension, which then restarts by itself. **Update yt-dlp** replaces only yt-dlp, which sites change for
   most often, from yt-dlp's own newest release. Updates wait until no download is running.
 - **Firefox** updates the extension from Firefox Add-ons by itself, usually within a day.
-- **By hand**, any time: run the install command again. It does the same as **Update ClipSave**.
+- **From a terminal** (helper 1.3.4 and later): `clipsave-helper --update` does the same as **Update ClipSave**
+  and keeps the browsers you chose; `clipsave-helper --update --ytdlp-only` does the same as **Update
+  yt-dlp**. On macOS and Linux it shows the installer's progress in that terminal. On Windows it opens a new
+  PowerShell window for it, since a running helper can't replace its own files there.
+- **By hand**, any time: run the install command again. It does the same as **Update ClipSave**, and works
+  for older helpers too.
 
 ## Remove
 

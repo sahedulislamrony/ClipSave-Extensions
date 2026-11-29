@@ -96,7 +96,12 @@ Things it does deliberately:
   quarantine mark that files written under a browser get. The installer keeps the Chromium build in
   `<install dir>/extension` with a `managed.json` beside it; an extension that can read its own
   `managed.json` knows updates replace its files, and restarts on them (`runtime.reload()`).
-- **`features`** in `hello` lists what a helper can do (`playlists`, `folders`, `pickFolder`), so Settings can tell
+- **`clipsave-helper --update`** runs the same installer with `--update` (`-Update`), which keeps the saved
+  browser choice instead of asking, or `--ytdlp-only`. On macOS and Linux it runs in the terminal and the
+  helper waits for it; on Windows it opens in a new console window and the helper exits at once, since a
+  running program can't replace its own files there and the installer stops every helper first.
+- **`features`** in `hello` lists what a helper can do (`playlists`, `folders`, `pickFolder`, `update`,
+  `updateCommand`, …), so Settings can tell
   an older helper apart and ask for an update instead of waiting on a reply that won't come.
 - **Playlist folders** are one level deep: the helper turns the playlist title into a single folder name, with
   separators, `..` and characters Windows refuses replaced.
