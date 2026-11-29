@@ -12,12 +12,15 @@
 #   --browsers <list>   connect these browsers without asking: chrome, chrome-canary (macOS), chromium, edge,
 #                       brave, firefox, separated by commas
 #   --all               connect every supported browser without asking
+#   --update            update to the newest release, keeping the browsers chosen before (what
+#                       `clipsave-helper --update` runs)
 #   --no-modify-path    don't add the clipsave-helper command to your shell's PATH
 #   --uninstall         remove ClipSave's helper, its command and its browser connections
 #
+#   --ytdlp-only        only replace yt-dlp with its newest release, which sites change for most often
+#
 # The helper runs it itself for one-click updates, with:
 #   --from-helper     no terminal: quiet, and the result goes to --result
-#   --ytdlp-only      only replace yt-dlp with its newest release, which sites change for most often
 #   --result <file>   write "ok <version>" or "failed <reason>" there when done
 set -eu
 
@@ -33,6 +36,7 @@ FIREFOX_ID=clipsave@sahedulislamrony.github.io
 
 uninstall=false
 from_helper=false
+update=false
 ytdlp_only=false
 modify_path=true
 result=""
@@ -41,6 +45,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --uninstall) uninstall=true ;;
     --from-helper) from_helper=true ;;
+    --update) update=true ;;
     --ytdlp-only) ytdlp_only=true ;;
     --no-modify-path) modify_path=false ;;
     --all) browsers=all ;;
@@ -56,6 +61,8 @@ Installs or updates ClipSave: the helper, connected to the browsers you choose, 
   --browsers <list>   connect these browsers without asking, separated by commas:
                       chrome, chrome-canary (macOS), chromium, edge, brave, firefox
   --all               connect every supported browser without asking
+  --update            update to the newest release, keeping the browsers chosen before
+  --ytdlp-only        update only yt-dlp, to its newest release
   --no-modify-path    don't add the clipsave-helper command to your shell's PATH
   --uninstall         remove the helper, its command and its browser connections
 
@@ -553,9 +560,11 @@ saved=""
 if [ -n "$browsers" ]; then
   browsers=$(normalize_browsers "$browsers")
   ok "Browsers" "$(list_names "$browsers")"
-elif [ "$from_helper" = true ]; then
-  # Installs from before the choice existed connect to every browser that's set up, as they did.
+elif [ "$from_helper" = true ] || { [ "$update" = true ] && [ -n "$saved" ]; }; then
+  # One-click updates and `clipsave-helper --update` keep the earlier choice without asking. Installs from
+  # before the choice existed connect to every browser that's set up, as they did.
   browsers=$saved
+  [ "$from_helper" = true ] || ok "Browsers" "$(list_names "$browsers")"
 else
   preset=$saved
   if [ -z "$preset" ]; then

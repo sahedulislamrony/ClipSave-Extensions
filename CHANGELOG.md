@@ -6,6 +6,14 @@ All notable changes to ClipSave for browsers are documented here. The format fol
 
 ## [Unreleased]
 
+### Added
+- **Update from a terminal: `clipsave-helper --update`.** It does the same as **Update ClipSave** in Settings,
+  keeping the browsers you chose, and `clipsave-helper --update --ytdlp-only` does the same as **Update
+  yt-dlp**. On macOS and Linux the installer's progress shows in that terminal; on Windows it opens in a new
+  PowerShell window. Settings → Updates shows the command with a Copy button.
+- The installers take `--update` (`-Update` on Windows): update without asking for browsers again, keeping the
+  earlier choice.
+
 ## [1.3.3] - 2026-11-29
 
 ### Changed
