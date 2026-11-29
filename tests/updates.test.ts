@@ -1,16 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   available,
+  browserName,
   CHECK_EVERY_MS,
   checkNow,
   compareVersions,
   compareYtDlp,
   extensionAsset,
   isDue,
-  latestRelease,
-  limitMessage,
   NO_UPDATE_STATE,
+  readRelease,
   REPO_URL,
+  systemName,
+  VERSION_API,
+  type CheckReport,
   type Release,
   type UpdateState,
 } from '@/lib/updates';
@@ -33,69 +36,79 @@ function reply(status: number, body: unknown, headers: Record<string, string> = 
   return vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify(body), { status, headers }));
 }
 
-describe('latestRelease', () => {
-  it('reads the version and the files of the newest release', async () => {
+const report: CheckReport = { installId: 'abcdef12-3456', client: 'extension', manual: true, appVersion: '1.3.2', variant: 'chrome' };
+
+describe('readRelease', () => {
+  it('reads the version and the files of the newest release', () => {
     const zip = `${REPO_URL}/releases/download/v1.2.0/ClipSave-1.2.0-chrome-unpacked.zip`;
-    const release = await latestRelease(
-      reply(200, {
-        tag_name: 'v1.2.0',
-        html_url: `${REPO_URL}/releases/tag/v1.2.0`,
-        published_at: '2026-11-10T00:00:00Z',
-        assets: [{ name: 'ClipSave-1.2.0-chrome-unpacked.zip', browser_download_url: zip }, { name: 'broken' }],
-      }),
-    );
+    const release = readRelease({
+      version: '1.2.0',
+      url: `${REPO_URL}/releases/tag/v1.2.0`,
+      publishedAt: '2026-11-10T00:00:00Z',
+      assets: [{ name: 'ClipSave-1.2.0-chrome-unpacked.zip', url: zip }, { name: 'broken' }],
+    });
     expect(release.version).toBe('1.2.0');
     expect(release.url).toBe(`${REPO_URL}/releases/tag/v1.2.0`);
     expect(release.assets).toEqual([{ name: 'ClipSave-1.2.0-chrome-unpacked.zip', url: zip }]);
   });
 
-  it('keeps only links into this repository', async () => {
-    const release = await latestRelease(
-      reply(200, {
-        tag_name: 'v1.2.0',
-        html_url: 'https://evil.example/releases/tag/v1.2.0',
-        assets: [
-          { name: 'ClipSave-1.2.0-chrome-unpacked.zip', browser_download_url: 'https://evil.example/c.zip' },
-          { name: 'ClipSave-1.2.0-firefox.zip', browser_download_url: `javascript:alert(1)//${REPO_URL}/releases/download/` },
-        ],
-      }),
-    );
+  it('keeps only links into this repository', () => {
+    const release = readRelease({
+      version: '1.2.0',
+      url: 'https://evil.example/releases/tag/v1.2.0',
+      assets: [
+        { name: 'ClipSave-1.2.0-chrome-unpacked.zip', url: 'https://evil.example/c.zip' },
+        { name: 'ClipSave-1.2.0-firefox.zip', url: `javascript:alert(1)//${REPO_URL}/releases/download/` },
+      ],
+    });
     expect(release.url).toBe(`${REPO_URL}/releases/latest`);
     expect(release.assets).toEqual([]);
   });
 
-  it('explains failures in plain words', async () => {
-    await expect(latestRelease(reply(403, {}, { 'x-ratelimit-remaining': '0' }))).rejects.toThrow(/limiting/);
-    await expect(latestRelease(reply(403, {}))).rejects.toThrow('GitHub answered 403');
-    await expect(latestRelease(reply(200, { tag_name: 'nightly' }))).rejects.toThrow(/no version/);
-    await expect(latestRelease(vi.fn<typeof fetch>().mockRejectedValue(new TypeError('offline')))).rejects.toThrow(/reach GitHub/);
+  it('refuses an answer without a version', () => {
+    expect(() => readRelease({ version: 'nightly' })).toThrow(/no version/);
   });
 });
 
-describe('limitMessage', () => {
-  const now = Date.UTC(2026, 10, 9, 10, 0, 0);
-  const limited = (headers: Record<string, string>, status = 403) => new Response(null, { status, headers });
-
-  it('says when GitHub lifts the limit', () => {
-    const reset = String(now / 1000 + 16 * 60 - 10);
-    expect(limitMessage(limited({ 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': reset }), now)).toBe(
-      'GitHub is limiting checks from your network right now. Try again in 16 minutes.',
-    );
-    expect(limitMessage(limited({ 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(now / 1000 + 20) }), now)).toMatch(
-      /in a minute\.$/,
-    );
+describe('checkNow', () => {
+  it('asks ClipSave once, without a CORS preflight, and reads both versions', async () => {
+    const fetcher = reply(200, { version: '1.4.0', ytDlp: '2026.11.02', assets: [] });
+    const result = await checkNow(report, fetcher, 7);
+    expect(result).toMatchObject({ checkedAt: 7, release: { version: '1.4.0' }, ytDlp: '2026.11.02', error: null });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const [url, init] = fetcher.mock.calls[0]!;
+    expect(url).toBe(VERSION_API);
+    expect(init?.method).toBe('POST');
+    // A string body is sent as text/plain, a "simple" request; no Content-Type header is set.
+    expect(init?.headers).toBeUndefined();
+    expect(JSON.parse(String(init?.body))).toEqual(report);
   });
 
-  it('follows Retry-After, and falls back to an hour without a time', () => {
-    expect(limitMessage(limited({ 'retry-after': '120' }), now)).toMatch(/in 2 minutes\.$/);
-    expect(limitMessage(limited({}, 429), now)).toMatch(/in an hour\.$/);
-    expect(limitMessage(limited({ 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '0' }), now)).toMatch(/in an hour\.$/);
+  it('explains failures in plain words', async () => {
+    expect((await checkNow(report, vi.fn<typeof fetch>().mockRejectedValue(new TypeError('offline')))).error).toMatch(/reach ClipSave/);
+    expect((await checkNow(report, reply(502, {}))).error).toBe("ClipSave's update server answered 502. Try again later.");
+    expect((await checkNow(report, reply(200, { version: 'nightly' }))).error).toMatch(/no version/);
   });
 
-  it('leaves other refusals alone', () => {
-    expect(limitMessage(limited({}), now)).toBeNull();
-    expect(limitMessage(limited({ 'x-ratelimit-remaining': '12' }), now)).toBeNull();
-    expect(limitMessage(new Response('{}', { status: 200 }), now)).toBeNull();
+  it('keeps yt-dlp when the release is missing, and shows what the server said', async () => {
+    const result = await checkNow(report, reply(503, { error: 'Try again later.', ytDlp: '2026.11.02' }), 42);
+    expect(result).toMatchObject({ checkedAt: 42, release: null, ytDlp: '2026.11.02', error: 'Try again later.' });
+  });
+
+  it('ignores a yt-dlp version that is not a date', async () => {
+    expect((await checkNow(report, reply(200, { version: '1.4.0', ytDlp: 'latest' }))).ytDlp).toBeNull();
+  });
+});
+
+describe('check report', () => {
+  it('names the browser and system', () => {
+    expect(browserName('Mozilla/5.0 Chrome/131.0 Safari/537.36 Edg/131.0', false, false)).toBe('Edge');
+    expect(browserName('Mozilla/5.0 Chrome/131.0 Safari/537.36', false, true)).toBe('Brave');
+    expect(browserName('Mozilla/5.0 Chrome/131.0 Safari/537.36', false, false)).toBe('Chrome');
+    expect(browserName('Mozilla/5.0 Firefox/145.0', true, false)).toBe('Firefox');
+    expect(systemName('mac')).toBe('macOS');
+    expect(systemName('win')).toBe('Windows');
+    expect(systemName(undefined)).toBeUndefined();
   });
 });
 
@@ -159,16 +172,5 @@ describe('automatic checks', () => {
     expect(isDue(NO_UPDATE_STATE, 5)).toBe(true);
     expect(isDue({ ...NO_UPDATE_STATE, checkedAt: 0 }, CHECK_EVERY_MS - 1)).toBe(false);
     expect(isDue({ ...NO_UPDATE_STATE, checkedAt: 0 }, CHECK_EVERY_MS)).toBe(true);
-  });
-
-  it('keep what one check found when the other fails', async () => {
-    const fetcher = vi.fn<typeof fetch>(async (url) =>
-      String(url).includes('yt-dlp')
-        ? new Response(JSON.stringify({ tag_name: '2026.11.02' }))
-        : new Response('{}', { status: 500 }),
-    );
-    const result = await checkNow(fetcher, 42);
-    expect(result).toMatchObject({ checkedAt: 42, release: null, ytDlp: '2026.11.02' });
-    expect(result.error).toMatch(/500/);
   });
 });

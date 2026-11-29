@@ -268,7 +268,7 @@ function renderUpdates() {
       move,
       row(
         'Check automatically',
-        'Once a day, ask GitHub for the newest ClipSave and yt-dlp, and say when there’s an update. Nothing about you is sent.',
+        'Once a day, ask clipsave.link for the newest ClipSave and yt-dlp, and say when there’s an update. A check sends a random install ID, the versions in use and your browser and system, to count active installs.',
         el('label', { className: 'switch' }, auto, el('span', { className: 'switch-track' })),
       ),
       el('div', { className: 'row panel-foot' }, lastChecked, check),
