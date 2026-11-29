@@ -9,5 +9,5 @@ ffmpeg-linux-x86_64    https://ffmpeg.martin-riedl.de/download/linux/amd64/17899
 ffprobe-linux-x86_64   https://ffmpeg.martin-riedl.de/download/linux/amd64/1789931100_9.0.2/ffprobe.zip  3f428c49070be3d24ec338602b76d412e401ffcb8a5641ef0e729181a232fc32
 ffmpeg-linux-arm64     https://ffmpeg.martin-riedl.de/download/linux/arm64/1789931697_9.0.2/ffmpeg.zip  93a76ae90db5474eecdf951a729857c64f3de23567228d6a7d5e6e8e3cd1021b
 ffprobe-linux-arm64    https://ffmpeg.martin-riedl.de/download/linux/arm64/1789931697_9.0.2/ffprobe.zip  bcbe80fb741c180083327afaf5434812e006b33cacde2016b9aeaf6936128330
-ffmpeg-windows-x86_64  https://github.com/yt-dlp/FFmpeg-Builds/releases/download/autobuild-2026-11-07-23-13/ffmpeg-N-128606-gcaa98b4938-win64-gpl-shared.zip  52d99d1a011835ecfac50a16255a635880ca42c7cc79aab418e09ac7286ae084
-ffmpeg-windows-arm64   https://github.com/yt-dlp/FFmpeg-Builds/releases/download/autobuild-2026-11-07-23-13/ffmpeg-N-128606-gcaa98b4938-winarm64-gpl-shared.zip  d5c39f3bb66a45ee92f24ed451d0c3a70e040b03424a0518e4c770168cd0a458
+ffmpeg-windows-x86_64  https://github.com/yt-dlp/FFmpeg-Builds/releases/download/autobuild-2026-11-28-21-46/ffmpeg-N-129351-gcf5dd2e0b9-win64-gpl-shared.zip  ac63f5015240fb4040c6c1a3d4e7582d3acc627fc2adcf874887d11933c32c1a
+ffmpeg-windows-arm64   https://github.com/yt-dlp/FFmpeg-Builds/releases/download/autobuild-2026-11-28-21-46/ffmpeg-N-129351-gcf5dd2e0b9-winarm64-gpl-shared.zip  2da0886909448f38596157f8a030e2f4fb6790290b4d401434c659233b55dafe
